@@ -1,0 +1,9 @@
+{
+  "approver_name": "Orla Kavanagh",
+  "recipient_email": "test+kavanagh@example.com",
+  "approval_link": "http://127.0.0.1:5000/",
+  "items": [
+    {"investment_name": "[TEST] Records Archive Phase 2", "stage_name": "Portfolio Manager review", "days_waiting": 9},
+    {"investment_name": "Records Digitisation Project", "stage_name": "Portfolio Manager review", "days_waiting": 45}
+  ]
+}

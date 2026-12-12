@@ -139,14 +139,6 @@ reporting unreliable. Test ordinary numbers, `nan`, `inf` and `-inf`.
 -   Verification: Accepted: 1500.50, 1,250,000. Rejected with ‘must be a number’: nan, inf, -inf, 1e999.
 -   Commit: `9672263`
 
-### Other fixes completed
-
--   Finding number: `[ ]`
--   Files/functions changed: `[ ]`
--   What changed and why: `[two or three sentences]`
--   Verification: `[test and result]`
--   Commit: `[actual hash]`
-
 ## What I am knowingly leaving, and why
 
 
