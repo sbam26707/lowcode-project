@@ -2,6 +2,7 @@
 import math
 import os
 import re
+import sqlite3
 from collections import Counter
 from datetime import date, datetime
 
@@ -194,7 +195,7 @@ def summarise(inv):
             "COUNT(*) n FROM costs WHERE investment_id=?", (iid,))
     rag = logic.investment_rag(ph)
     s.update(budget=c["b"], actual=c["a"], forecast=c["f"], cost_rows=c["n"],
-             variance=c["f"] - c["b"],
+             variance=round(c["f"] - c["b"], 2),
              variance_pct=((c["f"] - c["b"]) / c["b"] * 100) if c["b"] else None,
              rag=rag, rag_current=rag["current"]["rag"] if rag["current"] else None,
              rag_golive=rag["golive"]["rag"] if rag["golive"] else None,
@@ -221,6 +222,35 @@ def load_user():
         user = row("SELECT * FROM users ORDER BY id LIMIT 1")
         session["user_id"] = user["id"]
     g.user = user
+
+
+# ------------------------------------------------------------------ input limits
+LIMITS = {"name": 120, "description": 2000, "statement": 2000, "approach": 2000, "scope": 2000,
+          "deliverables": 2000, "assumptions": 2000, "dependencies": 2000, "risks": 2000,
+          "comments": 2000, "conditions": 2000, "findings": 2000, "lessons": 2000,
+          "unit": 50, "other_tag": 120}
+
+
+@app.before_request
+def check_lengths():
+    # the two overview forms have their own checks, which keep what was typed
+    if request.method != "POST" or request.endpoint in ("investment_new", "save_overview"):
+        return
+    errors = [f"{k.replace('_', ' ').capitalize()} must be {n} characters or fewer."
+              for k, n in LIMITS.items() if len(form_str(k)) > n]
+    if errors:
+        for e in errors:
+            flash(e, "error")
+        return redirect(request.referrer or url_for("dashboard"))
+
+
+@app.errorhandler(sqlite3.IntegrityError)
+@app.errorhandler(OverflowError)
+def rejected_by_database(exc):
+    if "db" in g:
+        g.db.rollback()
+    flash("That could not be saved because a value is not allowed. Check your entries.", "error")
+    return redirect(request.referrer or url_for("dashboard"))
 
 
 @app.after_request
@@ -331,7 +361,7 @@ def dashboard():
     live = [s for s in sums if s["status"] != "Rejected"]
     tot = {"budget": sum(s["budget"] for s in live), "actual": sum(s["actual"] for s in live),
            "forecast": sum(s["forecast"] for s in live)}
-    tot["variance"] = tot["forecast"] - tot["budget"]
+    tot["variance"] = round(tot["forecast"] - tot["budget"], 2)
     status_counts = [(st, sum(1 for s in sums if s["status"] == st)) for st in logic.STATUSES]
     cost_chart = {"labels": [s["name"] for s in live if s["cost_rows"]],
                   "budget": [s["budget"] for s in live if s["cost_rows"]],
@@ -495,7 +525,7 @@ def load_cost(inv, ctx):
     costs = rows("SELECT * FROM costs WHERE investment_id=? ORDER BY fy", (iid,))
     t = {"budget": sum(c["budget"] for c in costs), "actual": sum(c["actual"] for c in costs),
          "forecast": sum(c["forecast"] for c in costs)}
-    t["variance"] = t["forecast"] - t["budget"]
+    t["variance"] = round(t["forecast"] - t["budget"], 2)
     fy = request.args.get("fy", type=int)
     edit = row("SELECT * FROM costs WHERE investment_id=? AND fy=?", (iid, fy)) if fy else None
     p = ctx["p"]
@@ -628,7 +658,7 @@ def add_financial(iid):
     amount = form_num("amount", errors, "the benefit amount in euro", minimum=0.01)
     if errors:
         return fail(errors, iid, "value")
-    run("INSERT INTO fin_benefits (investment_id,type,description,amount) VALUES (?,?,?,?)", (iid, t, desc, amount))
+    run("INSERT INTO fin_benefits (investment_id,type,description,amount_cents) VALUES (?,?,?,?)", (iid, t, desc, dbm.cents(amount)))
     audit(iid, "Value: financial benefit", "added", "", f"{t}: {desc} (€{sv(amount)})")
     touch(iid)
     flash("Financial benefit added.", "success")
@@ -755,12 +785,12 @@ def save_cost(iid):
         new = {k: (vals[k] if vals[k] is not None else existing[k]) for k in vals}
         for k in new:
             audit(iid, f"Cost: FY{fy}", k, existing[k], new[k])
-        run("UPDATE costs SET budget=?, actual=?, forecast=? WHERE id=?",
-            (new["budget"], new["actual"], new["forecast"], existing["id"]))
+        run("UPDATE costs SET budget_cents=?, actual_cents=?, forecast_cents=? WHERE id=?",
+            (*[dbm.cents(new[k]) for k in ("budget", "actual", "forecast")], existing["id"]))
     else:
         new = {k: (vals[k] if vals[k] is not None else 0.0) for k in vals}
-        run("INSERT INTO costs (investment_id,fy,budget,actual,forecast) VALUES (?,?,?,?,?)",
-            (iid, fy, new["budget"], new["actual"], new["forecast"]))
+        run("INSERT INTO costs (investment_id,fy,budget_cents,actual_cents,forecast_cents) VALUES (?,?,?,?,?)",
+            (iid, fy, *[dbm.cents(new[k]) for k in ("budget", "actual", "forecast")]))
         for k in new:
             audit(iid, f"Cost: FY{fy}", k, "", new[k])
     touch(iid)
@@ -991,7 +1021,7 @@ def save_realised(iid, bid):
     if errors:
         return fail(errors, iid, "realisation")
     audit(iid, f"Realisation: {b['description']}", "realised amount", b["realised_amount"], val)
-    run("UPDATE fin_benefits SET realised_amount=? WHERE id=?", (val, bid))
+    run("UPDATE fin_benefits SET realised_amount_cents=? WHERE id=?", (dbm.cents(val), bid))
     touch(iid)
     flash("Realised amount saved.", "success")
     return back(iid, "realisation")

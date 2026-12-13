@@ -130,13 +130,13 @@ def run(path=None):
 
     def costs(iid, rows):
         for fy, b, a, f in rows:
-            conn.execute("INSERT INTO costs (investment_id,fy,budget,actual,forecast) VALUES (?,?,?,?,?)",
-                         (iid, fy, b, a, f))
+            conn.execute("INSERT INTO costs (investment_id,fy,budget_cents,actual_cents,forecast_cents) VALUES (?,?,?,?,?)",
+                         (iid, fy, dbm.cents(b), dbm.cents(a), dbm.cents(f)))
 
     def benefits(iid, fin, nonfin):
         for t, desc, amt, real in fin:
-            conn.execute("INSERT INTO fin_benefits (investment_id,type,description,amount,realised_amount) "
-                         "VALUES (?,?,?,?,?)", (iid, t, desc, amt, real))
+            conn.execute("INSERT INTO fin_benefits (investment_id,type,description,amount_cents,realised_amount_cents) "
+                         "VALUES (?,?,?,?,?)", (iid, t, desc, dbm.cents(amt), dbm.cents(real)))
         for c, desc in nonfin:
             conn.execute("INSERT INTO nonfin_benefits (investment_id,category,description) VALUES (?,?,?)",
                          (iid, c, desc))

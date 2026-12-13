@@ -7,3 +7,7 @@ instance/
 tracker.db
 __pycache__/
 *.pyc
+hook_refs.db
+__pycache__/
+*.xlsx
+backup-*/
