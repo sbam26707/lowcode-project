@@ -35,13 +35,13 @@ Staff in a large Irish public sector organisation use it to track IT investments
 | Field | Type | Required? | Rules (constraints) | Example |
 |---|---|---|---|---|
 | `id` | INTEGER | yes | PRIMARY KEY | 1 |
-| `name` | TEXT | yes | NOT NULL, CHECK (length(name) <= 120) | Aoife Brennan |
-| `title` | TEXT | yes | NOT NULL, CHECK (length(title) <= 120) | Investment Owner |
-| `email` | TEXT | yes | **New.** NOT NULL, UNIQUE COLLATE NOCASE, CHECK (length(email) <= 120). Used to log in | aoife.brennan@example.ie |
-| `password_hash` | TEXT | yes | **New.** NOT NULL, CHECK (length(password_hash) <= 255). Werkzeug hash only, never plain text | scrypt:32768:8:1$... |
+| `name` | TEXT | yes | NOT NULL, CHECK (length(trim(name)) > 0), CHECK (length(name) <= 120) | Aoife Brennan |
+| `title` | TEXT | yes | NOT NULL, CHECK (length(trim(title)) > 0), CHECK (length(title) <= 120) | Investment Owner |
+| `email` | TEXT | yes | **New.** NOT NULL, UNIQUE COLLATE NOCASE, CHECK (length(trim(email)) > 0), CHECK (length(email) <= 120). Used to log in | aoife.brennan@example.ie |
+| `password_hash` | TEXT | yes | **New.** NOT NULL, CHECK (length(trim(password_hash)) > 0), CHECK (length(password_hash) <= 255). Werkzeug hash only, never plain text | scrypt:32768:8:1$... |
 | `grp` | TEXT | yes | NOT NULL, CHECK (grp IN ('owner', 'pmo', 'finance', 'leadership')) | owner |
-| `approver_stage` | INTEGER | no | UNIQUE, CHECK (approver_stage IS NULL OR approver_stage BETWEEN 1 AND 5) | 1 |
-| `deputy_stage` | INTEGER | no | **New.** UNIQUE, CHECK (deputy_stage IS NULL OR deputy_stage BETWEEN 1 AND 5); table-level CHECK (approver_stage IS NULL OR deputy_stage IS NULL OR deputy_stage <> approver_stage) | 2 |
+| `approver_stage` | INTEGER | no | UNIQUE, CHECK (approver_stage IS NULL OR (typeof(approver_stage) = 'integer' AND approver_stage BETWEEN 1 AND 5)) | 1 |
+| `deputy_stage` | INTEGER | no | **New.** UNIQUE, CHECK (deputy_stage IS NULL OR (typeof(deputy_stage) = 'integer' AND deputy_stage BETWEEN 1 AND 5)); table-level CHECK (approver_stage IS NULL OR deputy_stage IS NULL OR deputy_stage <> approver_stage) | 2 |
 | `is_active` | INTEGER | yes | **New.** NOT NULL DEFAULT 1, CHECK (is_active IN (0, 1)) | 1 |
 
 ### `investments`
@@ -49,11 +49,11 @@ Staff in a large Irish public sector organisation use it to track IT investments
 | Field | Type | Required? | Rules (constraints) | Example |
 |---|---|---|---|---|
 | `id` | INTEGER | yes | PRIMARY KEY | 1 |
-| `name` | TEXT | yes | NOT NULL, UNIQUE COLLATE NOCASE, CHECK (length(name) <= 120) | Payroll Modernisation |
+| `name` | TEXT | yes | NOT NULL, UNIQUE COLLATE NOCASE, CHECK (length(trim(name)) > 0), CHECK (length(name) <= 120) | Payroll Modernisation |
 | `owner_id` | INTEGER | yes | NOT NULL, FOREIGN KEY to `users(id)` | 1 |
 | `description` | TEXT | no | NOT NULL DEFAULT '', CHECK (length(description) <= 2000) | Replace legacy payroll system. |
 | `status` | TEXT | yes | NOT NULL DEFAULT 'Draft', CHECK (status IN ('Draft', 'In approval', 'Approved', 'Rejected', 'Returned for rework', 'Cancelled')) | Draft |
-| `current_stage` | INTEGER | no | CHECK (current_stage IS NULL OR current_stage BETWEEN 1 AND 5). Empty for a draft and after final approval | 3 |
+| `current_stage` | INTEGER | no | CHECK (current_stage IS NULL OR (typeof(current_stage) = 'integer' AND current_stage BETWEEN 1 AND 5)). Empty for a draft and after final approval | 3 |
 | `stage_entered` | TEXT | no | CHECK (stage_entered IS NULL OR stage_entered IS date(stage_entered)). Used to show days waiting | 2026-12-19 |
 | `created_at` | TEXT | yes | NOT NULL, CHECK (created_at IS date(created_at)) | 2026-12-01 |
 | `updated_at` | TEXT | yes | NOT NULL, CHECK (updated_at IS date(updated_at)) | 2026-12-19 |
@@ -74,7 +74,7 @@ Staff in a large Irish public sector organisation use it to track IT investments
 |---|---|---|---|---|
 | `id` | INTEGER | yes | PRIMARY KEY | 1 |
 | `investment_id` | INTEGER | yes | NOT NULL, FOREIGN KEY to `investments(id)` | 1 |
-| `stage` | INTEGER | yes | NOT NULL, CHECK (stage BETWEEN 1 AND 5); UNIQUE (investment_id, stage) | 1 |
+| `stage` | INTEGER | yes | NOT NULL, CHECK (typeof(stage) = 'integer' AND stage BETWEEN 1 AND 5); UNIQUE (investment_id, stage) | 1 |
 | `stage_name` | TEXT | yes | NOT NULL, CHECK (stage_name IN ('Business Case', 'Portfolio Manager review', 'Finance Sign-off', 'Technical / Architecture Review', 'Investment Board')) | Business Case |
 | `approver_id` | INTEGER | no | FOREIGN KEY to `users(id)` | 4 |
 | `status` | TEXT | yes | NOT NULL DEFAULT 'Not yet reached', CHECK (status IN ('Not yet reached', 'Pending', 'Approved', 'Rejected', 'Returned for rework')) | Pending |
@@ -88,10 +88,10 @@ Staff in a large Irish public sector organisation use it to track IT investments
 |---|---|---|---|---|
 | `id` | INTEGER | yes | PRIMARY KEY | 1 |
 | `investment_id` | INTEGER | yes | NOT NULL, FOREIGN KEY to `investments(id)` | 1 |
-| `stage` | INTEGER | yes | NOT NULL, CHECK (stage BETWEEN 1 AND 5) | 1 |
+| `stage` | INTEGER | yes | NOT NULL, CHECK (typeof(stage) = 'integer' AND stage BETWEEN 1 AND 5) | 1 |
 | `stage_name` | TEXT | yes | NOT NULL, CHECK: same list as `approvals.stage_name` | Business Case |
 | `approver_id` | INTEGER | yes | NOT NULL, FOREIGN KEY to `users(id)` (cannot be the submitter: checked by the app) | 4 |
-| `approver_name` | TEXT | yes | NOT NULL, CHECK (length(approver_name) <= 120) | Seán Murphy |
+| `approver_name` | TEXT | yes | NOT NULL, CHECK (length(trim(approver_name)) > 0), CHECK (length(approver_name) <= 120) | Seán Murphy |
 | `decision` | TEXT | yes | NOT NULL, CHECK (decision IN ('Approved', 'Rejected', 'Returned for rework')) | Approved |
 | `decision_date` | TEXT | yes | NOT NULL, CHECK (decision_date IS date(decision_date)) | 2026-12-19 |
 | `comments` | TEXT | conditional | NOT NULL DEFAULT '', CHECK (length(comments) <= 2000), CHECK (decision = 'Approved' OR length(trim(comments)) > 0) | Needs clearer risk plan. |
@@ -103,7 +103,7 @@ Staff in a large Irish public sector organisation use it to track IT investments
 |---|---|---|---|---|
 | `id` | INTEGER | yes | PRIMARY KEY | 1 |
 | `investment_id` | INTEGER | yes | NOT NULL, FOREIGN KEY to `investments(id)` | 1 |
-| `fy` | INTEGER | yes | NOT NULL, CHECK (fy BETWEEN 2000 AND 2100); UNIQUE (investment_id, fy) | 2027 |
+| `fy` | INTEGER | yes | NOT NULL, CHECK (typeof(fy) = 'integer' AND fy BETWEEN 2000 AND 2100); UNIQUE (investment_id, fy) | 2027 |
 | `budget_cents` | INTEGER | no | NOT NULL DEFAULT 0, CHECK (typeof(budget_cents) = 'integer' AND budget_cents >= 0) | 25000000 |
 | `budget` | REAL | calculated | GENERATED from `budget_cents` / 100.0. Read-only, for display | 250000.0 |
 | `actual_cents` | INTEGER | no | NOT NULL DEFAULT 0, CHECK (typeof(actual_cents) = 'integer' AND actual_cents >= 0) | 0 |
@@ -117,11 +117,11 @@ Staff in a large Irish public sector organisation use it to track IT investments
 |---|---|---|---|---|
 | `id` | INTEGER | yes | PRIMARY KEY | 1 |
 | `investment_id` | INTEGER | yes | NOT NULL, FOREIGN KEY to `investments(id)` | 1 |
-| `name` | TEXT | yes | NOT NULL, CHECK (length(name) <= 120) | Processing time |
-| `unit` | TEXT | yes | NOT NULL, CHECK (length(unit) <= 50) | hours |
+| `name` | TEXT | yes | NOT NULL, CHECK (length(trim(name)) > 0), CHECK (length(name) <= 120) | Processing time |
+| `unit` | TEXT | yes | NOT NULL, CHECK (length(trim(unit)) > 0), CHECK (length(unit) <= 50) | hours |
 | `direction` | TEXT | yes | NOT NULL, CHECK (direction IN ('higher', 'lower')) | lower |
-| `baseline` | REAL | yes | NOT NULL | 12.0 |
-| `target` | REAL | yes | NOT NULL | 4.0 |
+| `baseline` | REAL | yes | NOT NULL, CHECK (typeof(baseline) = 'real') | 12.0 |
+| `target` | REAL | yes | NOT NULL, CHECK (typeof(target) = 'real') | 4.0 |
 | `target_date` | TEXT | yes | NOT NULL, CHECK (target_date IS date(target_date)) | 2028-06-30 |
 | `owner_id` | INTEGER | yes | NOT NULL, FOREIGN KEY to `users(id)`. The benefit owner | 1 |
 
@@ -132,7 +132,7 @@ Staff in a large Irish public sector organisation use it to track IT investments
 | `id` | INTEGER | yes | PRIMARY KEY | 1 |
 | `metric_id` | INTEGER | yes | NOT NULL, FOREIGN KEY to `metrics(id)` | 1 |
 | `date` | TEXT | yes | NOT NULL, CHECK (date IS date(date)); UNIQUE (metric_id, date) | 2027-03-31 |
-| `value` | REAL | yes | NOT NULL | 8.5 |
+| `value` | REAL | yes | NOT NULL, CHECK (typeof(value) = 'real') | 8.5 |
 
 ### `fin_benefits`
 
@@ -141,7 +141,7 @@ Staff in a large Irish public sector organisation use it to track IT investments
 | `id` | INTEGER | yes | PRIMARY KEY | 1 |
 | `investment_id` | INTEGER | yes | NOT NULL, FOREIGN KEY to `investments(id)` | 1 |
 | `type` | TEXT | yes | NOT NULL, CHECK (type IN ('Cost saving', 'Cost avoidance', 'New revenue')) | Cost saving |
-| `description` | TEXT | yes | NOT NULL, CHECK (length(description) <= 2000) | Lower licence fees |
+| `description` | TEXT | yes | NOT NULL, CHECK (length(trim(description)) > 0), CHECK (length(description) <= 2000) | Lower licence fees |
 | `amount_cents` | INTEGER | yes | NOT NULL, CHECK (typeof(amount_cents) = 'integer' AND amount_cents > 0) | 5000000 |
 | `amount` | REAL | calculated | GENERATED from `amount_cents` / 100.0. Read-only, for display | 50000.0 |
 | `realised_amount_cents` | INTEGER | no | NOT NULL DEFAULT 0, CHECK (typeof(realised_amount_cents) = 'integer' AND realised_amount_cents >= 0) | 0 |
@@ -154,15 +154,15 @@ Staff in a large Irish public sector organisation use it to track IT investments
 | `id` | INTEGER | yes | PRIMARY KEY | 1 |
 | `investment_id` | INTEGER | yes | NOT NULL, FOREIGN KEY to `investments(id)` | 1 |
 | `category` | TEXT | yes | NOT NULL, CHECK (category IN ('Service improvement', 'Citizen or staff experience', 'Compliance', 'Risk reduction')) | Compliance |
-| `description` | TEXT | yes | NOT NULL, CHECK (length(description) <= 2000) | Meets audit standard |
+| `description` | TEXT | yes | NOT NULL, CHECK (length(trim(description)) > 0), CHECK (length(description) <= 2000) | Meets audit standard |
 
 ### `phases`
 
 | Field | Type | Required? | Rules (constraints) | Example |
 |---|---|---|---|---|
-| `id` | INTEGER | yes | PRIMARY KEY | 1 |
+| `id` | INTEGER | yes | PRIMARY KEY; UNIQUE (id, investment_id), needed by the link from `resources` | 1 |
 | `investment_id` | INTEGER | yes | NOT NULL, FOREIGN KEY to `investments(id)` | 1 |
-| `position` | INTEGER | yes | NOT NULL | 1 |
+| `position` | INTEGER | yes | NOT NULL, CHECK (typeof(position) = 'integer') | 1 |
 | `name` | TEXT | yes | NOT NULL, CHECK (name IN ('Initiation', 'Design', 'Build', 'Test', 'Deploy', 'Close')); UNIQUE (investment_id, name) | Initiation |
 | `planned_start` | TEXT | yes | NOT NULL, CHECK (planned_start IS date(planned_start)) | 2027-01-01 |
 | `planned_end` | TEXT | yes | NOT NULL, CHECK (planned_end IS date(planned_end)), CHECK (planned_end >= planned_start) | 2027-03-31 |
@@ -178,16 +178,16 @@ Staff in a large Irish public sector organisation use it to track IT investments
 |---|---|---|---|---|
 | `id` | INTEGER | yes | PRIMARY KEY | 1 |
 | `investment_id` | INTEGER | yes | NOT NULL, FOREIGN KEY to `investments(id)` | 1 |
-| `phase_id` | INTEGER | yes | NOT NULL, FOREIGN KEY to `phases(id)` | 1 |
+| `phase_id` | INTEGER | yes | NOT NULL, FOREIGN KEY (phase_id, investment_id) to `phases(id, investment_id)`, so the phase must belong to the same investment | 1 |
 | `role` | TEXT | yes | NOT NULL, FOREIGN KEY to `capacity_pool(role)` | Developer |
-| `ftes` | REAL | yes | NOT NULL, CHECK (ftes > 0). Fractions allowed | 1.5 |
+| `ftes` | REAL | yes | NOT NULL, CHECK (typeof(ftes) = 'real' AND ftes > 0). Fractions allowed | 1.5 |
 
 ### `capacity_pool`
 
 | Field | Type | Required? | Rules (constraints) | Example |
 |---|---|---|---|---|
 | `role` | TEXT | yes | NOT NULL, PRIMARY KEY, CHECK (role IN ('Developer', 'Business Analyst', 'Project Manager', 'Architect', 'Tester', 'Change Manager')) | Developer |
-| `ftes` | REAL | yes | NOT NULL, CHECK (ftes >= 0) | 26.0 |
+| `ftes` | REAL | yes | NOT NULL, CHECK (typeof(ftes) = 'real' AND ftes >= 0) | 26.0 |
 
 ### `reviews`
 
@@ -208,11 +208,11 @@ Staff in a large Irish public sector organisation use it to track IT investments
 | `id` | INTEGER | yes | PRIMARY KEY | 1 |
 | `ts` | TEXT | yes | NOT NULL, CHECK (ts IS datetime(ts)) | 2026-12-19 15:30:00 |
 | `user_id` | INTEGER | yes | NOT NULL, FOREIGN KEY to `users(id)` | 1 |
-| `user_name` | TEXT | yes | NOT NULL, CHECK (length(user_name) <= 120) | Aoife Brennan |
+| `user_name` | TEXT | yes | NOT NULL, CHECK (length(trim(user_name)) > 0), CHECK (length(user_name) <= 120) | Aoife Brennan |
 | `investment_id` | INTEGER | no | FOREIGN KEY to `investments(id)`. Empty for changes not about an investment, or once a draft is deleted | 1 |
 | `investment_name` | TEXT | no | **New.** CHECK (length(investment_name) <= 120). Kept so deleted drafts remain recognisable | Payroll Modernisation |
-| `area` | TEXT | yes | NOT NULL, CHECK (length(area) <= 500) | Investment |
-| `field` | TEXT | yes | NOT NULL, CHECK (length(field) <= 120) | status |
+| `area` | TEXT | yes | NOT NULL, CHECK (length(trim(area)) > 0), CHECK (length(area) <= 500) | Investment |
+| `field` | TEXT | yes | NOT NULL, CHECK (length(trim(field)) > 0), CHECK (length(field) <= 120) | status |
 | `old_value` | TEXT | no | NOT NULL DEFAULT '', CHECK (length(old_value) <= 5000) | Draft |
 | `new_value` | TEXT | no | NOT NULL DEFAULT '', CHECK (length(new_value) <= 5000) | In approval |
 
@@ -248,6 +248,7 @@ The server checks these rules on every request. A user has one group, and may al
 | Cancelling an investment | Only its owner or the portfolio team can cancel, and only while it is In approval, Returned for rework or Approved. A reason is required and is saved in `audit.new_value`. | App |
 | An approver or deputy becomes inactive | They must be replaced before being marked inactive. There is no user management screen, so this is done outside the app (known limitation). | Not enforced |
 | Deleting an investment that has been submitted | Refused. A trigger blocks deleting any `investments` row whose status is not Draft. | Database trigger |
+| Changing or removing an approval decision | Refused. Two triggers block any edit or delete of an `approval_history` row. | Database trigger |
 
 ## The delete rule (my decision, with my reason)
 
@@ -304,9 +305,14 @@ erDiagram
 
 Fill this in as you go. It is great material for the "design decisions" section of your CA2 write-up.
 
-| Date | What I changed | Why (what testing showed me) |
-|---|---|---|
-| [DATE] | [CHANGE] | [REASON] |
+| Date       | What I changed                                                                                                                                                                                                                                                                                                               | Why (what testing showed me)                                                                                                                                    |
+| ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 28/12/2026 | Required free-text fields must now contain more than spaces: `users` (`name`, `title`, `email`, `password_hash`), `investments.name`, `approval_history.approver_name`, `metrics` (`name`, `unit`), `description` in `fin_benefits` and `nonfin_benefits`, and `audit` (`user_name`, `area`, `field`)                        | `NOT NULL` only stops a missing value. A blank investment name, a name made only of spaces, a blank email and a blank metric unit were all accepted             |
+| 28/12/2026 | Decimal fields must now hold a number: `metrics.baseline`, `metrics.target`, `measurements.value`, `resources.ftes`, `capacity_pool.ftes`                                                                                                                                                                                    | SQLite does not enforce the field type by itself. The word "abc" was accepted in all five fields                                                                |
+| 28/12/2026 | Whole-number fields must now hold a whole number: `phases.position`, `costs.fy`, `approvals.stage`, `approval_history.stage`, `investments.current_stage`, `users.approver_stage`, `users.deputy_stage`                                                                                                                      | The word "abc" was accepted as a phase position, 2027.5 as a financial year, 1.5 as an approval history stage, and 2.5 as a current stage and an approver stage |
+| 28/12/2026 | Added two triggers on `approval_history` that refuse any edit or delete                                                                                                                                                                                                                                                      | This file says a decision is "never changed or removed", but a saved decision could be edited and deleted                                                       |
+| 28/12/2026 | `resources` now links to `phases` by phase and investment together, keeping the CASCADE rule. This needed `UNIQUE (id, investment_id)` on `phases`                                                                                                                                                                            | A staff need for one investment was accepted against a phase belonging to a different investment                                                                |
+
 
 ## Decisions I made that you did not specify
 
