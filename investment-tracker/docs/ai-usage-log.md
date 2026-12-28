@@ -65,6 +65,31 @@ Copy the block below for each entry.
 - **Decisions the AI made that I did not specify:** the trigger's name (`investments_delete_drafts_only`) and message, `VIRTUAL` for the calculated euro fields, no `AUTOINCREMENT` on ids, the comment wording, and putting rules that compare two fields at the bottom of each table.
 - **Commit:** Add initial schema from data model
 
+### Entry 2: Write SQL to test the database with bad data
+
+- **Date:** 2026-12-28
+- **Tool:** Claude Code (desktop app), Claude Opus 5.6
+- **Task (why I used AI here):** writing `INSERT` statements for my own tables, so I could try to put bad data into the database three times. I asked the AI not to run them or tell me the result, so that I could predict and test it myself.
+- **Prompt (verbatim):**
+
+  ```text
+  You will try to put bad data into your database three times. For each one, write your prediction first: will
+  the database accept it or reject it?
+  You need some SQL 
+  INSERT statements for your own tables. Ask your agent:
+  Using schema/001_initial.sql, write SQLite INSERT statements for me: first one good row
+  in each parent table, then (A) a row that repeats a UNIQUE value, (B) a row that breaks a
+  CHECK rule, (C) a child row whose foreign key points at id 999, which does not exist.
+  Do NOT run them and do NOT tell me whether they will succeed.
+  ```
+
+- **What it produced:** eight `INSERT` statements as `tools/sql.py` commands: five good rows (`users`, `capacity_pool`, `investments`, `metrics`, `phases`) and three bad ones. No project files were changed.
+- **Decision:** Accepted
+- **Why:** I ran all eight statements without changing them. The five good rows went in, and each bad row tested the one rule I had asked for.
+- **What I checked:** ran each statement against `app.db` with `tools/sql.py`. (A) A second user with the same email was rejected by the `UNIQUE` rule. (B) A job type with minus 5 FTEs was rejected by the `CHECK` rule. (C) A measurement for metric 999, which does not exist, was accepted, because `tools/sql.py` uses a plain connection and SQLite ignores foreign keys unless `PRAGMA foreign_keys = ON` is run. I would have predicted that all three would be rejected, so I was right about A and B but wrong about C. I then ran `tools/check_db.py`, which found the orphan (row 1 in `measurements`), deleted it, and repeated C with `--fk`, which switches foreign keys on. This time it was rejected by the `FOREIGN KEY` rule. A final check found no orphans. This is why rule 3 in `AGENTS.md` says every connection must run `PRAGMA foreign_keys = ON`.
+- **Decisions the AI made that I did not specify:** the made-up values, which table each test used, which five tables counted as parents, looking up linked rows by email or name instead of assuming their id is 1, and placeholder text instead of a real password hash.
+- **Commit:** none, as no code was changed
+
 ---
 
 ## Worked example (from the club equipment loans demo in Session 5)
