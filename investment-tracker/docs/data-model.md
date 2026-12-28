@@ -219,27 +219,42 @@ Staff in a large Irish public sector organisation use it to track IT investments
 
 ### `investment` (drafts vs. submitted)
 
-- [ ] **RESTRICT** (for submitted investments: once submitted, it can only be cancelled, never deleted)
-- [x] **CASCADE** (for unsubmitted drafts only: deletes its attached details, while `change_history` is kept via **SET NULL** / keeping `investment_name`)
-- [ ] **SET NULL**
+| Link                                                                                      | Rule I chose                  | Why (my reason)                                                                                                                                                                                                                        |
+| ----------------------------------------------------------------------------------------- | ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Investment → cost, measurable benefit, money benefit, other benefit, phase, strategy link | **CASCADE - for drafts only** | If an investment is only ever at draft stage, the business will not be overly concerned with keeping records, but would want to understand who deleted it for audit purposes - but the underlying information is not overly important. |
+| Investment → approval decision                                                            | **RESTRICT**                  | If an investment got to the first submission stage or beyond - Finance, Investment Boards and auditors would want a full history of decision making.                                                                                   |
+| Investment → review                                                                       | **RESTRICT**                  | Reviews only exist after approval and hold findings and lessons learned. It is important for audit purposes to ensure that a record of these reviews are maintained.                                                                   |
+| Investment → change history                                                               | **SET NULL**                  | Every draft has a "created" entry. The history must survive the delete for audit and data retention purposes                                                                                                                           |
 
-**I chose:** Delete only unsubmitted drafts (with `change_history` retained); submitted investments can only be cancelled.
-
-**Because:** "keep the change history of who deleted it for audit purposes" *(Note: you have not yet given a separate reason for limiting deletion to drafts).*
 
 ### `person`
+| Link                   | Rule I chose | Why (my reason)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| ---------------------- | ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Every link to a person | **RESTRICT** | It is important to understand what records are linked to a person - and in this instance that includes `investment.owner_id`, `approval_stage`, `approval_decision.decided_by_id`, `measurable_benefit.responsible_person_id`, `review.reviewer_id`, `change_history.changed_by_id`.  I don't want any of these records to be impacted if a person was to be deleted.<br>2. For ease of transferring the ownership of these records to a new owner in the event the original owner leaves the organisation or role - marking the original owner as inactive enables an easy search for all records that person previously owned and facilitating an efficient change of ownership records transfer.<br>3. For audit and finance purposes we would want to understand who originally owned or approved investment spend |
 
-- [x] **RESTRICT** (people are never deleted when they leave or change job; they are marked inactive so past records stay intact and someone else takes over their investments and approval roles)
-- [ ] **CASCADE**
-- [ ] **SET NULL**
 
-### Smaller records
+#### Phase
 
-- Removing a `phase` removes its `staff_need`s (**CASCADE**).
-- Removing a `measurable_benefit` removes its `benefit_measurement`s (**CASCADE**).
-- A draft cannot lose its last `cost`, `measurable_benefit`, `phase`, or `strategy_link`.
-- Details of a submitted investment can only be removed while it is `Returned for rework`.
-- `approval_decision` and `change_history` rows are never removed one by one (**RESTRICT**).
+| Phase → staff need | **CASCADE** | A staff need does not have any meaning on its own if its parent phase no longer exists |
+| ------------------ | ----------- | -------------------------------------------------------------------------------------- |
+
+#### `measurable_benefit` 
+
+| Link                             | Rule I chose | Why (my reason)                                                                                                                                                                                                                                                                                                             |
+| -------------------------------- | ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Measurable benefit → measurement | **RESTRICT** | Deletion of a measurable benefit that was forecast at investment approval stage would allow for removal of a potential key factor as to why the investment was approved. If post delivery the measurable benefit is not performing well - from a governance and audit perspective it is key that is not able to be deleted. |
+
+#### `approval_stage` 
+
+| Link                      | Rule I chose | Why (my reason)                                                                                                                               |
+| ------------------------- | ------------ | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| Approval stage → decision | **RESTRICT** | A decision records the stage it was made at. It is necessary to maintain the link to understand the approval stage the decision was taken at. |
+#### `job type`
+|                       |              |                                                                                                                                        |
+| --------------------- | ------------ | -------------------------------------------------------------------------------------------------------------------------------------- |
+| Job type → staff need | **RESTRICT** | A stage links to decisions, and a job type to staff needs. Staff needs use the job type to count capacity so this requires restriction |
+
+
 
 ## Diagram
 
