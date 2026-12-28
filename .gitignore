@@ -11,3 +11,5 @@ hook_refs.db
 __pycache__/
 *.xlsx
 backup-*/
+*.db
+ca2-data-kit/
