@@ -67,7 +67,7 @@ There are four user groups. Users sign in with a seeded fictional account (email
 **Permissions:**
 - Owners can edit only their own investments, and only while the investment is in Draft or Returned for rework. After approval they can update forecast and actual phase dates, measurements, achieved benefit amounts and reviews on their own investments.
 - Approvers can act only on the stage currently assigned to them. Each stage has a deputy, who decides when the approver submitted the investment. Nobody can approve their own submission.
-- PMO can view everything, edit capacity pools, and update phase dates, measurements, achieved benefit amounts and reviews on any investment.
+- PMO can view everything, edit capacity pools, and update phase dates, achieved benefit amounts and reviews on any investment. They can record measurements on any approved investment.
 - Finance can edit actual and forecast cost figures and achieved benefit amounts on any investment.
 - Leadership is read-only, apart from decisions by those who are approvers or deputies.
 - Only the owner or the PMO can cancel an investment.

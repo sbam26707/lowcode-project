@@ -1007,6 +1007,9 @@ def add_measurement(iid):
     inv = get_inv(iid)
     if not perms(inv)["can_track"]:
         return deny(iid, "realisation")
+    # A reading on a draft would stop the owner deleting it, so wait for approval.
+    if inv["status"] != "Approved":
+        return fail(["Measurements can only be recorded once the investment is approved."], iid, "realisation")
     errors = []
     mid = request.form.get("metric_id", type=int)
     m = row("SELECT * FROM metrics WHERE id=? AND investment_id=?", (mid, iid)) if mid else None

@@ -234,7 +234,7 @@ The server checks these rules on every request. A user has one group, and may al
 | User | Can do |
 |---|---|
 | Owner (`grp` = owner) | Create investments, and edit their own while they are Draft or Returned for rework. After approval, update forecast and actual phase dates, measurements, achieved amounts and reviews on their own investments |
-| Portfolio team (`grp` = pmo) | View everything, edit `capacity_pool`, and update phase dates, measurements, achieved amounts and reviews on any investment |
+| Portfolio team (`grp` = pmo) | View everything, edit `capacity_pool`, and update phase dates, achieved amounts and reviews on any investment. Record measurements on any approved investment |
 | Finance (`grp` = finance) | Edit actual and forecast costs and achieved benefit amounts on any investment |
 | Leadership (`grp` = leadership) | View only |
 | Approver (`approver_stage`) or deputy (`deputy_stage`) | Also record a decision, only at the current stage and only where they are its approver or deputy |
