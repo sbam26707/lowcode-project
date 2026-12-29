@@ -26,6 +26,15 @@ Also write:
 - one test that saves a record, closes the connection, opens the file again and finds it
 - one test that asking for an id that does not exist returns None (not an error)
 
+Then write tests in tests/test_timeline_page.py for the Timeline page. Read app.py and
+templates/inv_timeline.html first. Use Flask's test client and a fresh temporary database,
+never app.db. Open the page and check the HTML it returns:
+- the owner of a draft investment with no phases sees the "Add default phases" form
+- once the draft has phases, the owner sees the "Add a phase" form and the Save buttons
+- a user who is not allowed to edit the investment sees none of these
+Do not only post data to the route: that still works when the form is missing from the page,
+which is how a hidden phase form went unnoticed before.
+
 Do not change my app, db.py or the schema to make a test pass. If a test fails, tell me why.
 Tell me the exact command to run the tests on [Windows / Mac].
 Then list any decision you made that I did not specify.
