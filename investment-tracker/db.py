@@ -86,14 +86,27 @@ def update_investment_plan(conn, investment_id, approach, scope, deliverables, a
     return investment_id if cur.rowcount else None
 
 
-def delete_investment(conn, investment_id):
-    """Delete a draft investment. Returns the id, or None if it does not exist.
+def delete_investment(conn, investment_id, user, deleted_at):
+    """Delete a draft and record who deleted it. Returns the id, or None if it does not exist.
 
     The database refuses (sqlite3.IntegrityError) unless it is a draft. Whoever calls
-    this must check permissions and write the audit entry first.
+    this must check permissions first.
     """
-    cur = conn.execute("DELETE FROM investments WHERE id = ?", (investment_id,))
-    return investment_id if cur.rowcount else None
+    investment = get_investment(conn, investment_id)
+    if investment is None:
+        return None
+    # The delete empties the link in the draft's audit entries, so keep its name there first.
+    conn.execute(
+        "UPDATE audit SET investment_name = ? WHERE investment_id = ?",
+        (investment["name"], investment_id),
+    )
+    conn.execute("DELETE FROM investments WHERE id = ?", (investment_id,))
+    conn.execute(
+        "INSERT INTO audit (ts, user_id, user_name, investment_name, area, field, old_value) "
+        "VALUES (?, ?, ?, ?, 'Investment', 'deleted', ?)",
+        (deleted_at, user["id"], user["name"], investment["name"], investment["name"]),
+    )
+    return investment_id
 
 
 # ------------------------------------------------------------------ approval stages

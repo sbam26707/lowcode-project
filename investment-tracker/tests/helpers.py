@@ -30,7 +30,7 @@ class DatabaseTestCase(unittest.TestCase):
         for path in schema_files():
             with open(path, encoding="utf-8") as handle:
                 self.conn.executescript(handle.read())
-        self.owner_id = self.add_user("Test Owner", "owner@example.ie", "owner")
+        self.owner_id = self.add_user("Test Owner", "owner@example.com", "owner")
         self.investment_id = db.create_investment(self.conn, "Test Investment", self.owner_id, "", DAY)
         self.conn.commit()
 
@@ -45,6 +45,11 @@ class DatabaseTestCase(unittest.TestCase):
             "INSERT INTO users (name, title, email, password_hash, grp) VALUES (?, ?, ?, ?, ?)",
             (name, "Test title", email, "not-a-real-hash", grp),
         ).lastrowid
+
+    def delete_draft(self):
+        """Delete the test investment as its owner."""
+        owner = self.conn.execute("SELECT * FROM users WHERE id = ?", (self.owner_id,)).fetchone()
+        return db.delete_investment(self.conn, self.investment_id, owner, DAY + " 11:00:00")
 
     def count(self, sql, args=()):
         return self.conn.execute(sql, args).fetchone()[0]

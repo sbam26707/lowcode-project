@@ -8,7 +8,7 @@
   <tbody>
   {% for e in entries %}
   <tr><td>{{ e.ts|dmyhm }}</td><td>{{ e.user_name }}</td>
-    {% if show_inv|default(true) %}<td>{% if e.investment_id %}<a href="{{ url_for('investment_tab', iid=e.investment_id, tab='history') }}">{{ e.inv_name }}</a>{% else %}—{% endif %}</td>{% endif %}
+    {% if show_inv|default(true) %}<td>{% if e.investment_id %}<a href="{{ url_for('investment_tab', iid=e.investment_id, tab='history') }}">{{ e.inv_name }}</a>{% else %}{{ e.investment_name or '—' }}{% endif %}</td>{% endif %}
     <td>{{ e.area }}</td><td>{{ e.field }}</td><td class="pre">{{ e.old_value|auditval or '—' }}</td><td class="pre">{{ e.new_value|auditval or '—' }}</td></tr>
   {% else %}<tr><td colspan="7">No entries.</td></tr>{% endfor %}
   </tbody>

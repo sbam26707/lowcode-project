@@ -79,7 +79,7 @@ class TestMeasurementsNeedApproval(DatabaseTestCase):
 
     def test_owner_can_delete_a_draft_after_a_refused_reading(self):
         self.send_reading(self.pmo_id)
-        db.delete_investment(self.conn, self.investment_id)
+        self.delete_draft()
         self.assertIsNone(db.get_investment(self.conn, self.investment_id))
 
     def test_owner_and_portfolio_team_can_record_a_reading_once_approved(self):

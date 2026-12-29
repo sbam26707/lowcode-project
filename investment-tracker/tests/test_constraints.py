@@ -12,7 +12,7 @@ from tests.helpers import DAY, DatabaseTestCase
 class TestBadDataIsRejected(DatabaseTestCase):
     def test_unique_rejects_a_second_user_with_the_same_email(self):
         with self.assertRaisesRegex(sqlite3.IntegrityError, "UNIQUE constraint failed: users.email"):
-            self.add_user("Someone Else", "owner@example.ie", "finance")
+            self.add_user("Someone Else", "owner@example.com", "finance")
 
     def test_check_rejects_a_negative_number_of_ftes(self):
         with self.assertRaisesRegex(sqlite3.IntegrityError, "CHECK constraint failed: .*ftes >= 0"):
@@ -48,7 +48,7 @@ class TestDeleteRules(DatabaseTestCase):
         self.conn.execute("INSERT INTO costs (investment_id, fy) VALUES (?, ?)", (self.investment_id, 2027))
         self.assertEqual(self.count("SELECT COUNT(*) FROM costs"), 1)
 
-        db.delete_investment(self.conn, self.investment_id)
+        self.delete_draft()
 
         self.assertIsNone(db.get_investment(self.conn, self.investment_id))
         self.assertEqual(self.count("SELECT COUNT(*) FROM costs"), 0)
@@ -59,12 +59,27 @@ class TestDeleteRules(DatabaseTestCase):
             (DAY + " 10:00:00", self.owner_id, "Test Owner", self.investment_id, "Investment", "created"),
         )
 
-        db.delete_investment(self.conn, self.investment_id)
+        self.delete_draft()
 
-        entries = self.conn.execute("SELECT investment_id, field FROM audit").fetchall()
+        entries = self.conn.execute("SELECT investment_id, field FROM audit WHERE field = 'created'").fetchall()
         self.assertEqual(len(entries), 1)
         self.assertIsNone(entries[0]["investment_id"])
         self.assertEqual(entries[0]["field"], "created")
+
+    def test_deleting_a_draft_records_who_deleted_it_and_keeps_its_name(self):
+        self.conn.execute(
+            "INSERT INTO audit (ts, user_id, user_name, investment_id, area, field) VALUES (?, ?, ?, ?, ?, ?)",
+            (DAY + " 10:00:00", self.owner_id, "Test Owner", self.investment_id, "Investment", "created"),
+        )
+
+        self.assertEqual(self.delete_draft(), self.investment_id)
+
+        entry = self.conn.execute("SELECT * FROM audit WHERE field = 'deleted'").fetchone()
+        self.assertIsNotNone(entry)
+        self.assertEqual(entry["user_id"], self.owner_id)
+        self.assertEqual(entry["user_name"], "Test Owner")
+        self.assertEqual(entry["ts"], DAY + " 11:00:00")
+        self.assertEqual(self.count("SELECT COUNT(*) FROM audit WHERE investment_name = 'Test Investment'"), 2)
 
     def test_trigger_blocks_deleting_a_submitted_investment(self):
         self.conn.execute(
@@ -73,9 +88,10 @@ class TestDeleteRules(DatabaseTestCase):
         )
 
         with self.assertRaisesRegex(sqlite3.IntegrityError, "Only draft investments can be deleted"):
-            db.delete_investment(self.conn, self.investment_id)
+            self.delete_draft()
 
         self.assertIsNotNone(db.get_investment(self.conn, self.investment_id))
+        self.assertEqual(self.count("SELECT COUNT(*) FROM audit WHERE field = 'deleted'"), 0)
 
 
 class TestGoodData(DatabaseTestCase):

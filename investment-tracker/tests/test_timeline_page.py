@@ -20,8 +20,8 @@ SAVE_BUILD = "Save Build</button>"
 class TestTimelinePage(DatabaseTestCase):
     def setUp(self):
         super().setUp()
-        self.other_owner_id = self.add_user("Other Owner", "other@example.ie", "owner")
-        self.reader_id = self.add_user("Read Only", "reader@example.ie", "leadership")
+        self.other_owner_id = self.add_user("Other Owner", "other@example.com", "owner")
+        self.reader_id = self.add_user("Read Only", "reader@example.com", "leadership")
         self.conn.commit()
         # Point the app at the temporary database for this test only.
         patch = mock.patch.object(db, "DB_PATH", self.db_path)
