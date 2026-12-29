@@ -99,8 +99,7 @@ Copy the block below for each entry.
 
   ```text
   Read AGENTS.md, docs/data-model.md and schema/001_initial.sql. Then look at how my app
-  currently stores its data: [NAME THE FILE, e.g. app.py, and how it stores data now, e.g.
-  "a Python list called tasks" or "I don't know, please find it and tell me before changing it"].
+  currently stores its data: in app.py, and I currently dont know how it stores it data, please find it and tell me before changing it.
   Make my app store its data in the SQLite database instead:
 
   1. Create db.py with a get_connection() function that opens the database file (path from the
@@ -136,10 +135,125 @@ Copy the block below for each entry.
 - **What it produced:** changes to `db.py` (`get_connection()`, functions for investments, old copy of the tables removed), `app.py` (uses those functions, no SQL built from strings, 404s and clearer messages), `seed.py` (only fills an empty database), `README.md` (new setup steps) and `templates/inv_overview.html` (strategy added to the submit checklist). After I reported the problem, it also fixed `templates/inv_timeline.html`.
 - **Decision:** Modified
 - **Why:** the app was already using SQLite, but with an old database and its own copy of the tables, so the work was to move it onto my new schema. The AI said its checks had passed, but when I used the app there was nowhere to add a phase, and an investment cannot be submitted without one. The page looked for my permission under the wrong name (`p.can_planned` instead of `can_planned`), so the form was hidden from everyone. The fault was there before this change. The AI's tests missed it because they sent the phase details straight to the app without checking that the form was on the page. I had it fixed by correcting 11 wrong names in that one file. It shows the importance of having a human in the loop when relying on AI tests.
-- **What I checked:** ran `python tools/migrate.py app.db` and `python seed.py`, then created an investment, Customer Service RPA, with a cost, a metric, benefits and a strategy. That is how I found the Timeline problem. After the fix I added the default phases, changed one and submitted the investment, which moved to stage 1. I restarted the app and my data was still there.
+- **What I checked:** ran `python tools/migrate.py app.db` and `python seed.py`, then created an investment, Customer Service RPA, with a cost, a metric, benefits and a strategy. That is how I found the Timeline problem. After the fix I added the default phases, changed one and submitted the investment, which moved to stage 1. I restarted the app and my data was still there. I also ran `python tools/check_db.py app.db --src .`, which showed 4 crosses in old files the app no longer used. I had those files removed or moved out of the project, and the check then showed nothing to fix.
 - **Checks the AI reported running:** compared 1,144 page views between the old and new app, took an investment through all five approvals, and tested the error messages and a restart, all on temporary databases. After the fix it checked which users can see the phase forms. No permanent tests were written in `tests/`.
 - **Decisions the AI made that I did not specify:** `app.db` is always the one in the project folder unless `DATABASE_PATH` is set, two separate update functions for investments, a `delete_investment()` function that no page uses yet, a placeholder instead of a password for the sample users, sample data no longer loading by itself, the wording of the messages, and changing `inv_overview.html`, which was not in its plan.
 - **Commit:** `Store data in app.db through get_connection()` and `Show phase forms on the Timeline tab`
+
+### Entry 4: Write permanent tests for the database rules and the Timeline page
+
+- **Date:** 2026-12-29
+- **Tool:** Claude Code (desktop app), Claude Opus 5.6
+- **Task (why I used AI here):** turning my one-off checks into automated tests that can be run again with one command, including a test for the Timeline problem I found in Entry 3.
+- **Prompt (verbatim):**
+
+  ```text
+  Read AGENTS.md, docs/data-model.md, schema/ and db.py.
+
+  Write tests in tests/test_constraints.py using Python's built-in unittest (they must also run
+  with pytest). Each test must create a fresh temporary database by running the files in
+  schema/ in number order, and must never touch app.db.
+
+  Write one test for EACH of these, each one trying to put BAD data in and checking it is REJECTED:
+  - a duplicate value in a UNIQUE field
+  - a value that breaks a CHECK rule
+  - a missing value in a required (NOT NULL) field
+  - a row pointing at a metric (a measurement for metric 999) that does not exist (foreign key), using db.get_connection()
+  - my delete rule: all three, as recorded in docs/data-model.md: RESTRICT (a metric with measurements cannot be deleted), CASCADE (deleting a draft deletes its costs), SET NULL (deleting a draft empties the link in its audit entries). Also test the trigger that stops a submitted investment being deleted
+  Also write:
+  - one test that saves a record, closes the connection, opens the file again and finds it
+  - one test that asking for an id that does not exist returns None (not an error)
+
+  Then write tests in tests/test_timeline_page.py for the Timeline page. Read app.py and
+  templates/inv_timeline.html first. Use Flask's test client and a fresh temporary database,
+  never app.db. Open the page and check the HTML it returns:
+  - the owner of a draft investment with no phases sees the "Add default phases" form
+  - once the draft has phases, the owner sees the "Add a phase" form and the Save buttons
+  - a user who is not allowed to edit the investment sees none of these
+  Do not only post data to the route: that still works when the form is missing from the page,
+  which is how a hidden phase form went unnoticed before.
+
+  Do not change my app, db.py or the schema to make a test pass. If a test fails, tell me why.
+  Tell me the exact command to run the tests on Windows.
+  Then list any decision you made that I did not specify.
+  ```
+
+  The Timeline section was the AI's suggestion after I found the hidden form. I asked it to add the wording to the course prompt before I sent it. The AI also suggested the wording for the metric example and the delete rules.
+
+- **What it produced:** 13 tests in `tests/test_constraints.py` (10) and `tests/test_timeline_page.py` (3), with shared set-up in `tests/helpers.py` and an empty `tests/__init__.py`. The app, `db.py` and the schema were not changed.
+- **Decision:** Accepted
+- **Why:** the tests cover each item in my prompt. They try bad data and check the reason it is rejected, test all three of my delete rules and the trigger for submitted investments, and open the Timeline page to check that the forms are really there. That last check is the one that was missing when the hidden form was not noticed.
+- **What I checked:** ran `python -m unittest -v` myself. All 13 tests passed.
+- **Checks the AI reported running:** ran the tests with both `unittest` and `pytest`. It also broke 10 things one at a time in temporary copies, including putting the Timeline bug back, and the tests caught all 10. `python -m pytest` on its own stops with an error on my computer because it also finds the course's example tests, so the command to use is `python -m pytest tests`.
+- **Not covered yet:** a test for every constraint (for example blank text, words in number fields and locked approval history), the rules in `logic.py`, form validation, the audit trail, and permissions beyond the Timeline page.
+- **Decisions the AI made that I did not specify:** the shared `tests/helpers.py` file, which field each test breaks, the made-up names and values, checking the reason for each rejection, and setting the signed-in user directly instead of using the role switcher.
+- **Commit:** `Add constraint and Timeline page tests`
+
+#### Decisions the AI made on 28 and 29 December
+
+
+| Decision                   | What you chose                                                                          | What else you could have chosen                   | Why you chose it                                                   | Risk if it is wrong                                                                               | Decision (keep, change or reject) | Why                                                                            |
+| -------------------------- | --------------------------------------------------------------------------------------- | ------------------------------------------------- | ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------- | --------------------------------- | ------------------------------------------------------------------------------ |
+| Number checks              | `typeof(...)` checks on number fields. You approved the fix; I chose the method         | SQLite `STRICT` tables, or checks only in the app | Works within your data model                                       | Changing it needs a new migration                                                                 | Keep                              | SQLite accepted "abc" as a number until these checks were added.               |
+| Resource and phase link    | One link using both phase and investment, plus an extra `UNIQUE` on `phases`            | A trigger, or a check in the app                  | Uses your CASCADE rule and needs no extra code                     | Harder for a beginner to follow                                                                   | Keep                              | It stops a staff need being linked to another investment's phase.              |
+| Triggers                   | Three trigger names and their messages, using `ABORT`                                   | Other wording, or app checks only                 | The database refuses whoever asks                                  | Approval history can't be corrected, even for a genuine mistake                                   | Keep                              | A permanent audit trail matters more than being able to correct a mistake.     |
+| Euro fields                | Calculated when read (`VIRTUAL`)                                                        | Saved on disk (`STORED`)                          | Never out of step with the cents                                   | Very low                                                                                          | Keep                              | Only the cents are stored, so the two amounts cannot disagree.                 |
+| Main entity                | Functions for `investments` only; you left that placeholder blank                       | Functions for all 14 tables                       | Smallest change                                                    | Other SQL is still in `app.py`, which a marker may question                                       | Change                            | I want tidier code, but login and more tests come first.                       |
+| Function names             | `create_`, `get_`, `list_`, `update_`, `delete_investment` and `update_investment_plan` | One update function                               | Matches the two forms                                              | Low                                                                                               | Keep                              | Each name says clearly what it does.                                           |
+| Draft delete (check first) | `delete_investment()` leaves permissions and audit to whoever calls it                  | Do both inside, or leave it out                   | You asked for a delete function, and `db.py` doesn't know the user | A draft could vanish with no record of who deleted it                                             | Change                            | My rule in `AGENTS.md` says we need to know who deleted a draft.               |
+| Saving                     | Functions don't commit; the app does at the end of each request                         | Commit in each function                           | A change and its audit entry save together                         | A script that forgets to commit loses its changes                                                 | Keep                              | A change and its audit entry are saved together or not at all.                 |
+| Database location          | `app.db` in the project folder, whichever folder you start from                         | The current folder                                | Avoids creating a second database by accident                      | `migrate.py app.db` uses the current folder, so the two could differ                              | Keep                              | The README runs both from the same folder, so a mix-up is unlikely.            |
+| Setup message              | A plain 503 page that always says `app.db`                                              | Show the real path                                | Clear for a beginner                                               | Wrong instruction if `DATABASE_PATH` is set, as it may be in Docker                               | Change                            | It gives the wrong instruction if the app uses another database file.          |
+| Friendly errors            | Wording for repeated names, phases and measurement dates                                | One general message                               | Tells people what to fix                                           | The name message could mislead if another rule failed                                             | Change                            | Users should not lose what they typed when an entry is rejected.               |
+| Missing items              | 404 when removing something that isn't there                                            | Ignore it, as before                              | Your 404 rule                                                      | Clicking Remove twice shows a 404                                                                 | Keep                              | My rules require a 404 for anything that does not exist.                       |
+| Metrics with readings      | The app refuses to remove them                                                          | Delete the readings too, as before                | Your RESTRICT rule                                                 | A metric added by mistake can't be removed once it has a reading                                  | Change                            | Readings now wait for approval, so they cannot stop an owner deleting a draft. |
+| Strategy tag               | Required to submit, shown in the checklist                                              | Database check only                               | Matches your rules                                                 | Low                                                                                               | Keep                              | My rules require a strategy tag before submission.                             |
+| Audit search               | One fixed query instead of SQL built in pieces                                          | Several separate queries                          | Your "no built SQL" rule                                           | Harder to read, and slower on a very large log                                                    | Keep                              | It follows my rule against building SQL from strings.                          |
+| Passwords                  | `no-password-set` for all 11 users                                                      | Real hashes from an environment variable          | There is no login yet                                              | No one can log in until these are replaced, and `seed.py` won't refill a database with data in it | Keep until login is built         | Nobody can log in with the placeholder, and real hashes will come with login.  |
+| Emails                     | `first.last@example.ie`                                                                 | `example.com`                                     | Looked suitable for fictional Irish users                          | `example.ie` may be a real domain; `example.com` is reserved for examples                         | Reject                            | `example.com` is reserved for examples, so it cannot belong to anyone real.    |
+| Sample data                | No longer loads by itself, and never deletes                                            | Keep loading on first start                       | Protects your data                                                 | A marker who skips the README sees only the setup message                                         | Keep                              | It stops saved data being overwritten by accident.                             |
+| Removed code               | The old table definitions in `db.py`, plus `connect` and `init_schema`                  | Keep them unused                                  | One source for the tables                                          | Low; Git has them                                                                                 | Keep                              | Two copies of the table definitions could drift apart.                         |
+| Old files                  | Backup moved to `lowcode-project-backups`; script removed. You approved both            | Leave them                                        | Cleared the crosses                                                | The backup isn't on GitHub                                                                        | Keep                              | The backup is still on my computer and the script is still in Git.             |
+| Test layout                | Shared `helpers.py`, plus an empty `__init__.py`                                        | Repeat the set-up in each file                    | Less repetition                                                    | Plain `pytest` fails on your computer; use `pytest tests`                                         | Keep                              | Every test starts with the same fresh database.                                |
+| What is tested             | One example of each type of rule                                                        | Every constraint                                  | It's what the prompt asked for                                     | Untested rules could break unnoticed                                                              | Change                            | `AGENTS.md` asks for a test for every constraint, not one of each type.        |
+| Signed-in user             | Set directly in the page tests                                                          | Use the role switcher                             | Less to change when login arrives                                  | Doesn't test signing in                                                                           | Keep                              | These tests check who sees a form, not how people sign in.                     |
+
+### Entry 5: Follow-up fixes from the decisions table
+
+- **Date:** 2026-12-29
+- **Tool:** Claude Code (desktop app), Claude Opus 5.6
+- **Task (why I used AI here):** making the small changes that came out of my decisions table: when metric readings can be recorded, who deleted a draft, the setup message and the sample emails.
+- **Prompt (verbatim):**
+
+  ```text
+  Ok - for draft delete I want to floow the agents.md rule - so my reason should follow that here. for metrics with reading - please suggest what I should do. For main entity - your suggestion makes sense - pleae draft an answer for same. for the reasons that are too thin - please draft improved explanations. For the answers for "facts supporting keeping it" please populate them into "why" in the table.
+  ```
+
+  The AI suggested only allowing readings once an investment is approved, and asked if it should block them until then. I replied:
+
+  ```text
+  Yes, block them
+  ```
+
+  It then recommended making the three other small fixes before my pull request. I replied:
+
+  ```text
+  Yes, make them
+  ```
+
+- **What it produced:**
+  - Readings: `app.py` and `templates/inv_realisation.html` only allow them once an investment is approved. The specification and `docs/data-model.md` now say the same.
+  - Draft delete: `db.py` records who deleted a draft, and `templates/_audit_table.html` shows its name.
+  - Setup message: `app.py` and `seed.py` show the real database path.
+  - Emails: `seed.py` and an example in `docs/data-model.md` use `example.com`.
+  - Tests: new `tests/test_measurements.py` and `tests/test_setup_and_audit_page.py`, with changes to the existing tests to match.
+- **Decision:** Accepted
+- **Why:** I wanted an owner to be able to delete a draft even if a metric had a reading. The AI found that a reading on a draft made the database refuse the delete. Blocking readings until approval fixes this and keeps my RESTRICT rule. Recording who deleted a draft follows my own rule in `AGENTS.md`, which the AI's first version did not meet.
+- **What I checked:** in the browser, the option to record a metric reading was not there for an investment that is not approved, and was there for one that is. I ran `python -m unittest -v` and all 23 tests passed. I updated the emails in my own database with `python tools/sql.py`, which changed 11 rows.
+- **Checks the AI reported running:** ran the new tests before each change to see them fail, then all 23 with both `unittest` and `pytest`. It followed the new setup message on a temporary database and tried the email update on a copy first.
+- **Not checked on screen:** deleting a draft, because the app has no delete button yet. Only the automated tests cover it.
+- **Decisions the AI made that I did not specify:** blocking readings at every status except Approved, the wording of the messages, writing the delete entry in `db.py` instead of using `audit()`, adding the draft's name to its older audit entries before it is deleted, and showing the full folder path on the setup page.
+- **Commit:** `Only record measurements once approved`, `Record who deleted a draft` and `Show real database path and use example.com emails`
 
 ---
 
