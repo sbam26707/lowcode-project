@@ -90,6 +90,57 @@ Copy the block below for each entry.
 - **Decisions the AI made that I did not specify:** the made-up values, which table each test used, which five tables counted as parents, looking up linked rows by email or name instead of assuming their id is 1, and placeholder text instead of a real password hash.
 - **Commit:** none, as no code was changed
 
+### Entry 3: Move the app onto the new database
+
+- **Date:** 2026-12-29
+- **Tool:** Claude Code (desktop app), Claude Opus 5.6
+- **Task (why I used AI here):** connecting my existing app to the new database, so that every part of it uses one safe connection and my data is still there after a restart.
+- **Prompt (verbatim):**
+
+  ```text
+  Read AGENTS.md, docs/data-model.md and schema/001_initial.sql. Then look at how my app
+  currently stores its data: [NAME THE FILE, e.g. app.py, and how it stores data now, e.g.
+  "a Python list called tasks" or "I don't know, please find it and tell me before changing it"].
+  Make my app store its data in the SQLite database instead:
+
+  1. Create db.py with a get_connection() function that opens the database file (path from the
+  environment variable DATABASE_PATH, default app.db), sets row_factory to sqlite3.Row,
+  and runs PRAGMA foreign_keys = ON. Every database access in the app must use this function.
+  2. In db.py, write simple functions to create, read, list, update and delete [MY MAIN
+  ENTITIES]. Use ? placeholders for every value, e.g.
+  conn.execute("SELECT * FROM loan WHERE id = ?", (loan_id,))
+  Never build SQL with f-strings, .format(), % or +.
+  3. When something is not found, the function returns None and the route returns a 404 page.
+  4. When the database rejects data (sqlite3.IntegrityError), show a friendly message on the
+  form instead of crashing.
+  5. Remove any Python lists or dictionaries that were holding app data.
+  6. Do not create or change tables: the schema is managed by tools/migrate.py.
+  7. Do not rewrite files or features I did not mention. Do not add new libraries.
+
+  When you are done, list every file you changed and what you changed in each, in plain English.
+  Then list any decision you made that I did not specify.
+  ```
+
+  I sent it with the two placeholders in square brackets unfilled. The AI told me what it found and gave me a plan first, and I replied:
+
+  ```text
+  Go ahead
+  ```
+
+  After using the app, I reported a problem:
+
+  ```text
+  The only thing is that in the timeline section of adding a new investment - there does not seem to be anywhere to add phase information in the app - adding at least one phase is a rule that must be satisfied to allow for an investment submission
+  ```
+
+- **What it produced:** changes to `db.py` (`get_connection()`, functions for investments, old copy of the tables removed), `app.py` (uses those functions, no SQL built from strings, 404s and clearer messages), `seed.py` (only fills an empty database), `README.md` (new setup steps) and `templates/inv_overview.html` (strategy added to the submit checklist). After I reported the problem, it also fixed `templates/inv_timeline.html`.
+- **Decision:** Modified
+- **Why:** the app was already using SQLite, but with an old database and its own copy of the tables, so the work was to move it onto my new schema. The AI said its checks had passed, but when I used the app there was nowhere to add a phase, and an investment cannot be submitted without one. The page looked for my permission under the wrong name (`p.can_planned` instead of `can_planned`), so the form was hidden from everyone. The fault was there before this change. The AI's tests missed it because they sent the phase details straight to the app without checking that the form was on the page. I had it fixed by correcting 11 wrong names in that one file. It shows the importance of having a human in the loop when relying on AI tests.
+- **What I checked:** ran `python tools/migrate.py app.db` and `python seed.py`, then created an investment, Customer Service RPA, with a cost, a metric, benefits and a strategy. That is how I found the Timeline problem. After the fix I added the default phases, changed one and submitted the investment, which moved to stage 1. I restarted the app and my data was still there.
+- **Checks the AI reported running:** compared 1,144 page views between the old and new app, took an investment through all five approvals, and tested the error messages and a restart, all on temporary databases. After the fix it checked which users can see the phase forms. No permanent tests were written in `tests/`.
+- **Decisions the AI made that I did not specify:** `app.db` is always the one in the project folder unless `DATABASE_PATH` is set, two separate update functions for investments, a `delete_investment()` function that no page uses yet, a placeholder instead of a password for the sample users, sample data no longer loading by itself, the wording of the messages, and changing `inv_overview.html`, which was not in its plan.
+- **Commit:** `Store data in app.db through get_connection()` and `Show phase forms on the Timeline tab`
+
 ---
 
 ## Worked example (from the club equipment loans demo in Session 5)
