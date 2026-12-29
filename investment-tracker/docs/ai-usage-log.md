@@ -6,6 +6,7 @@ This log is a graded part of CA2. It feeds the AI Fluency declaration (Delegatio
 
 | Tool | Version or plan | What I used it for |
 |---|---|---|
+| Claude (claude.ai Project) | Claude Sonnet 5.5, Free plan | Data model interview. Coaching and rubric review for CA1 and CA2. No judgement sections written by AI. |
 | Claude Code (desktop app) | Claude Opus 5.6, [TO FILL IN: free / paid] | Database schema and data model updates |
 
 ## Log entries
@@ -33,6 +34,58 @@ Copy the block below for each entry.
 - **Commit:** [the commit message or hash where this landed]
 
 ---
+
+### Entry 0: Interview me about my data model
+
+- **Date:** 2026-12-13
+- **Tool:** Claude (claude.ai Project), Claude Sonnet 5.5
+- **Task (why I used AI here):** Design the data model before generating the schema: interview me about my data one question at a time, then draft `docs/data-model.md` (tables, relationships, delete rule, Mermaid erDiagram).
+- **Prompt (verbatim):**
+
+  ```text
+  You are helping me design the data model for my app. I am not a professional developer.
+  Read CLAUDE.md first.
+  My app: [web application that lets a large Irish public sector organisation track its IT investments from business case through approval, delivery and benefits realisation. The tracker records each investment's Name, Owner, Approval, Cost, Value, Timeline, Capacity, Plan and Realisation.]
+  Interview me about my data. Rules:
+
+  * Ask ONE question at a time and wait for my answer.
+  * Use plain English, no jargon. If you must use a database word, explain it in brackets.
+  * Ask about: what each thing is, which details are required, what must never be duplicated,
+  which values are only allowed from a fixed list or within limits, how the things connect,
+  and what should happen to connected records when something is deleted.
+  * Do NOT write any code, SQL or schema.
+  * Do NOT decide anything for me. If I am unsure, give me the options and what each means.
+  * Stop after about 10 questions.
+
+  When the interview is finished, draft docs/data-model.md using the template already in that
+  file. Fill in the tables, the relationships, the delete rule section (with MY reason in my
+  words) and a Mermaid erDiagram. Mark anything you guessed with "(GUESS: please check)".
+  Then list any decision you made that I did not specify.
+  ```
+
+- **What it produced:** An 11-question interview, one question at a time, with options and what each means. I answered each. It then drafted `data-model.md`: 15 tables (required details, rules, source of each rule), relationships, delete rules quoting my reason, a Mermaid erDiagram, a list of decisions I had not specified, open questions and differences from the app today. My data-model template was not available to it, so the layout was its own. No code, SQL or schema was written.
+- **Decision:** Modified. Did not modify the questions themselves, but modified rules etc on the back of the questions
+- **Why:** A number of questions facilitated the following changes:
+	- **Strategy links:** each investment must now have at least one. 
+	- **People:** three role flags with a rule that at least one applies, case-insensitive email uniqueness, and a `password_hash` for login (from `AGENTS.md`).
+	- **Approval stage:** the deputy is required and must differ from the approver.
+	- **Decisions:** added `submission_number`, and comments are required for Rejected or Returned.
+	- **Phases:** the name must come from the fixed list and be unique per investment, with date-order checks on planned, forecast and actual dates.
+	- **Staff:** fractional FTEs are allowed, and `available_staff` has its own id.
+	- **Reviews:** findings and lessons are now required fields. 
+	- **Delete rules:** rewritten in my own words, with a "Because" for each. A measurable benefit is now RESTRICT after approval, not cascade, and the approval-needed note appeared.
+- **What I checked:** I read every line of the draft. I went through each guess and confirmed or fixed it. I compared it against what would make most business sense, the spec and `AGENTS.md`. I picked my own delete rules and asked Claude to review them. I answered the questions myself and did not accept defaults.
+- **Decisions the AI made that I did not specify** (its answer, so "you" is me):
+  1. Kept benefits as three lists (measurable, money and other), as your app does.
+  2. Added an "Approval stage" list to hold each approver and deputy.
+  3. Treated the person submitting as the owner.
+  4. Took "cost estimate" to mean the budget figure.
+  5. Made email required, and ignored capital letters when checking for duplicate names and emails.
+  6. Carried over details from your app that we didn't discuss, such as measurement values and review timing.
+  7. Proposed what happens when you remove smaller records, such as a phase.
+  8. Kept the investment's name in the change history, so a deleted draft can still be recognised.
+  9. Chose the document layout.
+- **Commit:** `Add CA2 data-layer setup` (19 December) and `Add data model (written before generating the schema)` (28 December)
 
 ### Entry 1: Generate the initial schema
 
