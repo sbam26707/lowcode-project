@@ -6,10 +6,12 @@ A Flask + SQLite web app for tracking IT investments in a large Irish public sec
 
 ```
 pip install -r requirements.txt
-flask run          # or: python app.py
+python tools/migrate.py app.db     # creates the tables
+python seed.py                     # loads the sample data
+flask run                          # or: python app.py
 ```
 
-Open http://127.0.0.1:5000. The database (`tracker.db`) is created and loaded with sample data on first start. To reset it at any time run `python seed.py`. Sample dates are relative to today, so statuses and RAG always look current. Charts load Chart.js from a CDN (each has a data table beneath it, so the app still works offline).
+Open http://127.0.0.1:5000. The data is kept in `app.db`; set the environment variable `DATABASE_PATH` to use a different file. `seed.py` only fills an empty database and never deletes anything. To start again with fresh sample data, stop the app, move `app.db` somewhere else and repeat the two database steps. Sample dates are relative to today, so statuses and RAG always look current. Charts load Chart.js from a CDN (each has a data table beneath it, so the app still works offline).
 
 Conventions: euro, exclusive of VAT, calendar financial years, dates as DD/MM/YYYY. Desktop and light theme only; built to WCAG 2.1 AA.
 
@@ -30,7 +32,7 @@ Conventions: euro, exclusive of VAT, calendar financial years, dates as DD/MM/YY
 ## Demo script (matches acceptance criteria)
 
 1. **Switch roles** with the dropdown; the signed-in user and available buttons change.
-2. As **Aoife Brennan**: Investments > Create new investment. Add a quantified metric (Value tab), default phases (Timeline tab), a cost row (Cost tab) and resource demand (Capacity tab). Then Overview > Submit for approval.
+2. As **Aoife Brennan**: Investments > Create new investment. Add a strategy and a quantified metric (Value tab), default phases (Timeline tab), a cost row (Cost tab) and resource demand (Capacity tab). Then Overview > Submit for approval.
 3. Before step 2 is complete, try Submit: it is refused with a message that a quantified metric is needed.
 4. Approve in order: Seán Murphy, Orla Kavanagh, Mairéad Costello, Eoin Fitzgerald, Róisín Hegarty (Approval tab). Try Róisín first: she cannot act out of order.
 5. Reject one and return another: the sample data already has *Legacy Payroll Interface Upgrade* (Rejected) and *Inspection Mobile App* (Returned). Return needs comments; the owner sees them on Overview and resubmits, restarting at the stage that returned it.

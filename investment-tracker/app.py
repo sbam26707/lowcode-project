@@ -18,10 +18,6 @@ app = Flask(__name__)
 app.secret_key = os.environ.get("SECRET_KEY", "poc-demo-only-not-a-real-secret")
 app.teardown_appcontext(dbm.close_db)
 
-if not os.path.exists(dbm.DB_PATH):
-    import seed
-    seed.run()
-
 TABS = [("overview", "Overview"), ("approval", "Approval"), ("cost", "Cost"), ("value", "Value"),
         ("timeline", "Timeline"), ("capacity", "Capacity"), ("plan", "Plan"),
         ("realisation", "Realisation"), ("history", "History")]
@@ -132,9 +128,8 @@ def deny(iid, tab):
 
 
 def get_inv(iid):
-    inv = row("SELECT i.*, u.name AS owner_name FROM investments i JOIN users u ON u.id=i.owner_id "
-              "WHERE i.id=?", (iid,))
-    if not inv:
+    inv = dbm.get_investment(dbm.get_db(), iid)
+    if inv is None:
         abort(404)
     return inv
 
@@ -207,19 +202,26 @@ def summarise(inv):
 
 
 def all_summaries():
-    return [summarise(i) for i in rows(
-        "SELECT i.*, u.name AS owner_name FROM investments i JOIN users u ON u.id=i.owner_id ORDER BY i.name")]
+    return [summarise(i) for i in dbm.list_investments(dbm.get_db())]
 
 
 # ------------------------------------------------------------------ template support
+NOT_SET_UP = ("The database is not set up yet. Stop the app, run 'python tools/migrate.py app.db' and then "
+              "'python seed.py', and start the app again.")
+
+
 @app.before_request
 def load_user():
     if request.endpoint == "static":
         return
+    if not row("SELECT 1 FROM sqlite_master WHERE type='table' AND name='users'"):
+        return NOT_SET_UP, 503
     uid = session.get("user_id")
     user = row("SELECT * FROM users WHERE id=?", (uid,)) if uid else None
     if not user:
         user = row("SELECT * FROM users ORDER BY id LIMIT 1")
+        if not user:
+            return NOT_SET_UP, 503
         session["user_id"] = user["id"]
     g.user = user
 
@@ -464,9 +466,12 @@ def investment_new():
             for e in errors:
                 flash(e, "error")
             return render_template("investment_new.html", name=name, description=desc)
-        c = run("INSERT INTO investments (name, owner_id, description, status, created_at, updated_at) "
-                "VALUES (?,?,?,'Draft',?,?)", (name, g.user["id"], desc, today().isoformat(), today().isoformat()))
-        iid = c.lastrowid
+        try:
+            iid = dbm.create_investment(dbm.get_db(), name, g.user["id"], desc, today().isoformat())
+        except sqlite3.IntegrityError:
+            dbm.get_db().rollback()
+            flash("The investment could not be saved. Check the name is not already used.", "error")
+            return render_template("investment_new.html", name=name, description=desc)
         dbm.create_approval_rows(dbm.get_db(), iid)
         audit(iid, "Investment", "created", "", name)
         flash("Investment created as a draft. Add value, cost, timeline and resource details, then submit it.",
@@ -499,6 +504,7 @@ def load_overview(inv, ctx):
         "metrics": row("SELECT COUNT(*) n FROM metrics WHERE investment_id=?", (iid,))["n"],
         "phases": len(s["phases"]),
         "costs": s["cost_rows"],
+        "tags": bool(inv["strategic_tags"].strip()),
     }
     returned = None
     if inv["status"] == "Returned for rework":
@@ -605,7 +611,7 @@ def save_overview(iid):
         return fail(errors, iid, "overview")
     audit(iid, "Investment", "name", inv["name"], name)
     audit(iid, "Investment", "description", inv["description"], desc)
-    run("UPDATE investments SET name=?, description=? WHERE id=?", (name, desc, iid))
+    dbm.update_investment(dbm.get_db(), iid, name, desc)
     touch(iid)
     flash("Overview saved.", "success")
     return back(iid, "overview")
@@ -616,10 +622,10 @@ def save_plan(iid):
     inv = get_inv(iid)
     if not perms(inv)["can_edit"]:
         return deny(iid, "plan")
-    for f in ("approach", "scope", "deliverables", "assumptions", "dependencies", "risks"):
-        new = form_str(f)
-        audit(iid, "Plan", f, inv[f], new)
-        run(f"UPDATE investments SET {f}=? WHERE id=?", (new, iid))
+    new = {f: form_str(f) for f in ("approach", "scope", "deliverables", "assumptions", "dependencies", "risks")}
+    for f, value in new.items():
+        audit(iid, "Plan", f, inv[f], value)
+    dbm.update_investment_plan(dbm.get_db(), iid, **new)
     touch(iid)
     flash("Plan saved.", "success")
     return back(iid, "plan")
@@ -635,6 +641,8 @@ def save_strategic(iid):
     if other:
         tags.append(other)
     statement = form_str("statement")
+    if not tags and inv["status"] != "Draft":
+        return fail(["Choose at least one strategy. Only a draft can be saved without one."], iid, "value")
     new_tags = "|".join(tags)
     audit(iid, "Value: strategic alignment", "statement", inv["strategic_statement"], statement)
     audit(iid, "Value: strategic alignment", "tags", inv["strategic_tags"].replace("|", ", "), ", ".join(tags))
@@ -671,11 +679,12 @@ def delete_financial(iid, bid):
     if not perms(inv)["can_edit"]:
         return deny(iid, "value")
     b = row("SELECT * FROM fin_benefits WHERE id=? AND investment_id=?", (bid, iid))
-    if b:
-        run("DELETE FROM fin_benefits WHERE id=?", (bid,))
-        audit(iid, "Value: financial benefit", "removed", f"{b['type']}: {b['description']} (€{sv(b['amount'])})", "")
-        touch(iid)
-        flash("Financial benefit removed.", "success")
+    if b is None:
+        abort(404)
+    run("DELETE FROM fin_benefits WHERE id=?", (bid,))
+    audit(iid, "Value: financial benefit", "removed", f"{b['type']}: {b['description']} (€{sv(b['amount'])})", "")
+    touch(iid)
+    flash("Financial benefit removed.", "success")
     return back(iid, "value")
 
 
@@ -705,11 +714,12 @@ def delete_nonfinancial(iid, bid):
     if not perms(inv)["can_edit"]:
         return deny(iid, "value")
     b = row("SELECT * FROM nonfin_benefits WHERE id=? AND investment_id=?", (bid, iid))
-    if b:
-        run("DELETE FROM nonfin_benefits WHERE id=?", (bid,))
-        audit(iid, "Value: non-financial benefit", "removed", f"{b['category']}: {b['description']}", "")
-        touch(iid)
-        flash("Non-financial benefit removed.", "success")
+    if b is None:
+        abort(404)
+    run("DELETE FROM nonfin_benefits WHERE id=?", (bid,))
+    audit(iid, "Value: non-financial benefit", "removed", f"{b['category']}: {b['description']}", "")
+    touch(iid)
+    flash("Non-financial benefit removed.", "success")
     return back(iid, "value")
 
 
@@ -753,12 +763,14 @@ def delete_metric(iid, mid):
     if not perms(inv)["can_edit"]:
         return deny(iid, "value")
     m = row("SELECT * FROM metrics WHERE id=? AND investment_id=?", (mid, iid))
-    if m:
-        run("DELETE FROM measurements WHERE metric_id=?", (mid,))
-        run("DELETE FROM metrics WHERE id=?", (mid,))
-        audit(iid, "Value: quantified metric", "removed", m["name"], "")
-        touch(iid)
-        flash("Quantified metric removed.", "success")
+    if m is None:
+        abort(404)
+    if row("SELECT 1 FROM measurements WHERE metric_id=?", (mid,)):
+        return fail([f"{m['name']} cannot be removed because it has measurements."], iid, "value")
+    run("DELETE FROM metrics WHERE id=?", (mid,))
+    audit(iid, "Value: quantified metric", "removed", m["name"], "")
+    touch(iid)
+    flash("Quantified metric removed.", "success")
     return back(iid, "value")
 
 
@@ -814,8 +826,10 @@ def add_phase(iid):
         return deny(iid, "timeline")
     errors = []
     name = form_str("name")
-    if not name:
-        errors.append("Enter a phase name.")
+    if name not in logic.PHASE_NAMES:
+        errors.append(f"Choose a phase name from this list: {', '.join(logic.PHASE_NAMES)}.")
+    elif row("SELECT 1 FROM phases WHERE investment_id=? AND name=?", (iid, name)):
+        errors.append(f"This investment already has a {name} phase.")
     ps = form_date("planned_start", errors, "the planned start date")
     pe = form_date("planned_end", errors, "the planned end date")
     _phase_checks(ps, pe, None, None, None, None, "", errors)
@@ -905,12 +919,13 @@ def delete_phase(iid, pid):
     if not perms(inv)["can_edit"]:
         return deny(iid, "timeline")
     ph = row("SELECT * FROM phases WHERE id=? AND investment_id=?", (pid, iid))
-    if ph:
-        run("DELETE FROM resources WHERE phase_id=?", (pid,))
-        run("DELETE FROM phases WHERE id=?", (pid,))
-        audit(iid, f"Phase: {ph['name']}", "removed", f"{f_dmy(ph['planned_start'])} to {f_dmy(ph['planned_end'])}", "")
-        touch(iid)
-        flash("Phase and its resource demand removed.", "success")
+    if ph is None:
+        abort(404)
+    run("DELETE FROM resources WHERE phase_id=?", (pid,))
+    run("DELETE FROM phases WHERE id=?", (pid,))
+    audit(iid, f"Phase: {ph['name']}", "removed", f"{f_dmy(ph['planned_start'])} to {f_dmy(ph['planned_end'])}", "")
+    touch(iid)
+    flash("Phase and its resource demand removed.", "success")
     return back(iid, "timeline")
 
 
@@ -952,11 +967,12 @@ def delete_resource(iid, rid):
         return deny(iid, "capacity")
     r = row("SELECT r.*, p.name AS phase_name FROM resources r JOIN phases p ON p.id=r.phase_id "
             "WHERE r.id=? AND r.investment_id=?", (rid, iid))
-    if r:
-        run("DELETE FROM resources WHERE id=?", (rid,))
-        audit(iid, f"Resource: {r['phase_name']}", r["role"], f"{sv(r['ftes'])} FTE", "")
-        touch(iid)
-        flash("Resource demand removed.", "success")
+    if r is None:
+        abort(404)
+    run("DELETE FROM resources WHERE id=?", (rid,))
+    audit(iid, f"Resource: {r['phase_name']}", r["role"], f"{sv(r['ftes'])} FTE", "")
+    touch(iid)
+    flash("Resource demand removed.", "success")
     return back(iid, "capacity")
 
 
@@ -998,6 +1014,8 @@ def add_measurement(iid):
         errors.append("Choose a metric.")
     dt = form_date("date", errors, "the measurement date")
     val = form_num("value", errors, "the measured value")
+    if m and dt and row("SELECT 1 FROM measurements WHERE metric_id=? AND date=?", (mid, dt)):
+        errors.append(f"{m['name']} already has a measurement for {f_dmy(dt)}.")
     if errors:
         return fail(errors, iid, "realisation")
     run("INSERT INTO measurements (metric_id,date,value) VALUES (?,?,?)", (mid, dt, val))
@@ -1068,6 +1086,8 @@ def submit(iid):
         errors.append("Add at least one phase on the Timeline tab before submitting.")
     if not row("SELECT 1 FROM costs WHERE investment_id=?", (iid,)):
         errors.append("Enter cost figures on the Cost tab before submitting.")
+    if not inv["strategic_tags"].strip():
+        errors.append("Choose at least one strategy on the Value tab before submitting.")
     if errors:
         flash("This investment cannot be submitted yet.", "error")
         return fail(errors, iid, "overview")
@@ -1137,21 +1157,15 @@ def audit_log():
     f_inv = request.args.get("investment", "")
     f_user = request.args.get("user", "")
     f_q = request.args.get("q", "").strip()
-    sql = ("SELECT a.*, i.name AS inv_name FROM audit a LEFT JOIN investments i ON i.id=a.investment_id WHERE 1=1")
-    args = []
-    if f_inv == "none":
-        sql += " AND a.investment_id IS NULL"
-    elif f_inv:
-        sql += " AND a.investment_id=?"
-        args.append(f_inv)
-    if f_user:
-        sql += " AND a.user_id=?"
-        args.append(f_user)
-    if f_q:
-        sql += " AND (a.area LIKE ? OR a.field LIKE ? OR a.old_value LIKE ? OR a.new_value LIKE ?)"
-        args += [f"%{f_q}%"] * 4
-    sql += " ORDER BY a.ts DESC, a.id DESC LIMIT 500"
-    return render_template("audit.html", entries=rows(sql, args), f_inv=f_inv, f_user=f_user, f_q=f_q,
+    # An empty filter matches everything, so the SQL never has to be built from pieces.
+    entries = rows(
+        "SELECT a.*, i.name AS inv_name FROM audit a LEFT JOIN investments i ON i.id=a.investment_id "
+        "WHERE (?='' OR (?='none' AND a.investment_id IS NULL) OR a.investment_id=?) "
+        "AND (?='' OR a.user_id=?) "
+        "AND (a.area LIKE ? OR a.field LIKE ? OR a.old_value LIKE ? OR a.new_value LIKE ?) "
+        "ORDER BY a.ts DESC, a.id DESC LIMIT 500",
+        (f_inv, f_inv, f_inv, f_user, f_user, *[f"%{f_q}%"] * 4))
+    return render_template("audit.html", entries=entries, f_inv=f_inv, f_user=f_user, f_q=f_q,
                            invs=rows("SELECT id, name FROM investments ORDER BY name"),
                            users=rows("SELECT id, name FROM users ORDER BY name"))
 
