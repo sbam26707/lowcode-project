@@ -37,6 +37,7 @@
   <li class="{{ 'ok' if checks.metrics else 'todo' }}">At least one quantified metric (<a href="{{ url_for('investment_tab', iid=inv.id, tab='value') }}">Value tab</a>) — {{ 'done' if checks.metrics else 'missing' }}</li>
   <li class="{{ 'ok' if checks.phases else 'todo' }}">At least one phase (<a href="{{ url_for('investment_tab', iid=inv.id, tab='timeline') }}">Timeline tab</a>) — {{ 'done' if checks.phases else 'missing' }}</li>
   <li class="{{ 'ok' if checks.costs else 'todo' }}">Cost figures (<a href="{{ url_for('investment_tab', iid=inv.id, tab='cost') }}">Cost tab</a>) — {{ 'done' if checks.costs else 'missing' }}</li>
+  <li class="{{ 'ok' if checks.tags else 'todo' }}">At least one strategy (<a href="{{ url_for('investment_tab', iid=inv.id, tab='value') }}">Value tab</a>) — {{ 'done' if checks.tags else 'missing' }}</li>
 </ul>
 {% if p.can_edit %}
 <form method="post" action="{{ url_for('submit', iid=inv.id) }}">

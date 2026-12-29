@@ -17,7 +17,7 @@
   <thead><tr><th scope="col">Date</th><th scope="col" class="num">Value ({{ x.m.unit }})</th></tr></thead>
   <tbody>{% for ms in x.ms %}<tr><td>{{ ms.date|dmy }}</td><td class="num">{{ ms.value|num }}</td></tr>{% endfor %}</tbody>
 </table></div>{% endif %}{% endfor %}
-{% if p.can_track %}
+{% if p.can_track and inv.status == 'Approved' %}
 {% if metrics %}
 <form method="post" action="{{ url_for('add_measurement', iid=inv.id) }}" novalidate>
   <fieldset><legend>Record a measurement</legend><div class="grid-form">
@@ -26,7 +26,7 @@
     <div class="field"><label for="ms_val">Actual value</label><input type="number" step="any" id="ms_val" name="value"></div>
   </div><div class="actions"><button class="btn" type="submit">Record measurement</button></div></fieldset>
 </form>{% endif %}
-{% else %}<p class="muted">Measurements can be recorded by the owner (once approved) or the PMO.</p>{% endif %}
+{% else %}<p class="muted">Measurements can be recorded by the owner or the PMO once the investment is approved.</p>{% endif %}
 
 <h3>Financial benefits: target vs realised</h3>
 <div class="table-wrap"><table>

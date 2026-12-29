@@ -1,6 +1,7 @@
-"""Create the database and load fictional sample data.
+"""Load fictional sample data into an empty database.
 
-Run `python seed.py` to reset the database at any time.
+Run `python tools/migrate.py app.db` first to create the tables, then `python seed.py`.
+It never deletes anything: if the database already has data, it stops with a message.
 Dates are relative to today so the sample data always looks current.
 """
 import os
@@ -20,19 +21,22 @@ def ts(offset, hour=10):
     return datetime.combine(d(offset), datetime.min.time()).replace(hour=hour).strftime("%Y-%m-%d %H:%M:%S")
 
 
+# Placeholder only: it is not a real hash, so nobody can log in with it.
+NO_PASSWORD = "no-password-set"
+
 USERS = [
-    # name, title, group, approver_stage
-    ("Aoife Brennan", "Investment Owner", "owner", None),
-    ("Ciarán Doyle", "Investment Owner", "owner", None),
-    ("Niamh Gallagher", "Investment Owner", "owner", None),
-    ("Seán Murphy", "Head of Department", "leadership", 1),
-    ("Orla Kavanagh", "Portfolio Manager (PMO)", "pmo", 2),
-    ("Declan Walsh", "PMO Analyst", "pmo", None),
-    ("Mairéad Costello", "Finance Director", "finance", 3),
-    ("Tadhg Nolan", "Finance Officer", "finance", None),
-    ("Eoin Fitzgerald", "CIO", "leadership", 4),
-    ("Róisín Hegarty", "Investment Board member", "leadership", 5),
-    ("Pádraig Lynch", "Senior Leadership (read-only)", "leadership", None),
+    # name, email, title, group, approver_stage
+    ("Aoife Brennan", "aoife.brennan@example.com", "Investment Owner", "owner", None),
+    ("Ciarán Doyle", "ciaran.doyle@example.com", "Investment Owner", "owner", None),
+    ("Niamh Gallagher", "niamh.gallagher@example.com", "Investment Owner", "owner", None),
+    ("Seán Murphy", "sean.murphy@example.com", "Head of Department", "leadership", 1),
+    ("Orla Kavanagh", "orla.kavanagh@example.com", "Portfolio Manager (PMO)", "pmo", 2),
+    ("Declan Walsh", "declan.walsh@example.com", "PMO Analyst", "pmo", None),
+    ("Mairéad Costello", "mairead.costello@example.com", "Finance Director", "finance", 3),
+    ("Tadhg Nolan", "tadhg.nolan@example.com", "Finance Officer", "finance", None),
+    ("Eoin Fitzgerald", "eoin.fitzgerald@example.com", "CIO", "leadership", 4),
+    ("Róisín Hegarty", "roisin.hegarty@example.com", "Investment Board member", "leadership", 5),
+    ("Pádraig Lynch", "padraig.lynch@example.com", "Senior Leadership (read-only)", "leadership", None),
 ]
 
 POOL = {"Developer": 26, "Business Analyst": 12, "Project Manager": 12,
@@ -41,14 +45,20 @@ POOL = {"Developer": 26, "Business Analyst": 12, "Project Manager": 12,
 
 def run(path=None):
     path = path or dbm.DB_PATH
-    if os.path.exists(path):
-        os.remove(path)
-    conn = dbm.connect(path)
-    dbm.init_schema(conn)
+    if not os.path.exists(path):
+        raise SystemExit(f'There is no database at {path}. Run: python tools/migrate.py "{path}"')
+    conn = dbm.get_connection(path)
+    if not conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='users'").fetchone():
+        conn.close()
+        raise SystemExit(f'{path} has no tables yet. Run: python tools/migrate.py "{path}"')
+    if conn.execute("SELECT 1 FROM users UNION ALL SELECT 1 FROM capacity_pool").fetchone():
+        conn.close()
+        raise SystemExit(f"{path} already has data, so nothing was changed. "
+                         "Sample data can only be loaded into an empty database.")
     uid = {}
-    for name, title, grp, stage in USERS:
-        cur = conn.execute("INSERT INTO users (name,title,grp,approver_stage) VALUES (?,?,?,?)",
-                           (name, title, grp, stage))
+    for name, email, title, grp, stage in USERS:
+        cur = conn.execute("INSERT INTO users (name,email,password_hash,title,grp,approver_stage) VALUES (?,?,?,?,?,?)",
+                           (name, email, NO_PASSWORD, title, grp, stage))
         uid[name] = cur.lastrowid
     for role, f in POOL.items():
         conn.execute("INSERT INTO capacity_pool (role, ftes) VALUES (?,?)", (role, f))
@@ -446,4 +456,4 @@ def run(path=None):
 
 if __name__ == "__main__":
     run()
-    print(f"Database created at {dbm.DB_PATH} with sample data.")
+    print(f"Sample data loaded into {dbm.DB_PATH}.")
