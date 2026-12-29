@@ -206,8 +206,12 @@ def all_summaries():
 
 
 # ------------------------------------------------------------------ template support
-NOT_SET_UP = ("The database is not set up yet. Stop the app, run 'python tools/migrate.py app.db' and then "
-              "'python seed.py', and start the app again.")
+def not_set_up():
+    """Say how to set up the database file the app is really using."""
+    message = ("The database is not set up yet. Stop the app, run these two commands, and start the app again.\n\n"
+               f'python tools/migrate.py "{dbm.DB_PATH}"\n'
+               "python seed.py\n")
+    return message, 503, {"Content-Type": "text/plain; charset=utf-8"}
 
 
 @app.before_request
@@ -215,13 +219,13 @@ def load_user():
     if request.endpoint == "static":
         return
     if not row("SELECT 1 FROM sqlite_master WHERE type='table' AND name='users'"):
-        return NOT_SET_UP, 503
+        return not_set_up()
     uid = session.get("user_id")
     user = row("SELECT * FROM users WHERE id=?", (uid,)) if uid else None
     if not user:
         user = row("SELECT * FROM users ORDER BY id LIMIT 1")
         if not user:
-            return NOT_SET_UP, 503
+            return not_set_up()
         session["user_id"] = user["id"]
     g.user = user
 

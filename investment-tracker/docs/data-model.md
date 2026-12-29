@@ -37,7 +37,7 @@ Staff in a large Irish public sector organisation use it to track IT investments
 | `id` | INTEGER | yes | PRIMARY KEY | 1 |
 | `name` | TEXT | yes | NOT NULL, CHECK (length(trim(name)) > 0), CHECK (length(name) <= 120) | Aoife Brennan |
 | `title` | TEXT | yes | NOT NULL, CHECK (length(trim(title)) > 0), CHECK (length(title) <= 120) | Investment Owner |
-| `email` | TEXT | yes | **New.** NOT NULL, UNIQUE COLLATE NOCASE, CHECK (length(trim(email)) > 0), CHECK (length(email) <= 120). Used to log in | aoife.brennan@example.ie |
+| `email` | TEXT | yes | **New.** NOT NULL, UNIQUE COLLATE NOCASE, CHECK (length(trim(email)) > 0), CHECK (length(email) <= 120). Used to log in | aoife.brennan@example.com |
 | `password_hash` | TEXT | yes | **New.** NOT NULL, CHECK (length(trim(password_hash)) > 0), CHECK (length(password_hash) <= 255). Werkzeug hash only, never plain text | scrypt:32768:8:1$... |
 | `grp` | TEXT | yes | NOT NULL, CHECK (grp IN ('owner', 'pmo', 'finance', 'leadership')) | owner |
 | `approver_stage` | INTEGER | no | UNIQUE, CHECK (approver_stage IS NULL OR (typeof(approver_stage) = 'integer' AND approver_stage BETWEEN 1 AND 5)) | 1 |

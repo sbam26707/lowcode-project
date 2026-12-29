@@ -26,17 +26,17 @@ NO_PASSWORD = "no-password-set"
 
 USERS = [
     # name, email, title, group, approver_stage
-    ("Aoife Brennan", "aoife.brennan@example.ie", "Investment Owner", "owner", None),
-    ("Ciarán Doyle", "ciaran.doyle@example.ie", "Investment Owner", "owner", None),
-    ("Niamh Gallagher", "niamh.gallagher@example.ie", "Investment Owner", "owner", None),
-    ("Seán Murphy", "sean.murphy@example.ie", "Head of Department", "leadership", 1),
-    ("Orla Kavanagh", "orla.kavanagh@example.ie", "Portfolio Manager (PMO)", "pmo", 2),
-    ("Declan Walsh", "declan.walsh@example.ie", "PMO Analyst", "pmo", None),
-    ("Mairéad Costello", "mairead.costello@example.ie", "Finance Director", "finance", 3),
-    ("Tadhg Nolan", "tadhg.nolan@example.ie", "Finance Officer", "finance", None),
-    ("Eoin Fitzgerald", "eoin.fitzgerald@example.ie", "CIO", "leadership", 4),
-    ("Róisín Hegarty", "roisin.hegarty@example.ie", "Investment Board member", "leadership", 5),
-    ("Pádraig Lynch", "padraig.lynch@example.ie", "Senior Leadership (read-only)", "leadership", None),
+    ("Aoife Brennan", "aoife.brennan@example.com", "Investment Owner", "owner", None),
+    ("Ciarán Doyle", "ciaran.doyle@example.com", "Investment Owner", "owner", None),
+    ("Niamh Gallagher", "niamh.gallagher@example.com", "Investment Owner", "owner", None),
+    ("Seán Murphy", "sean.murphy@example.com", "Head of Department", "leadership", 1),
+    ("Orla Kavanagh", "orla.kavanagh@example.com", "Portfolio Manager (PMO)", "pmo", 2),
+    ("Declan Walsh", "declan.walsh@example.com", "PMO Analyst", "pmo", None),
+    ("Mairéad Costello", "mairead.costello@example.com", "Finance Director", "finance", 3),
+    ("Tadhg Nolan", "tadhg.nolan@example.com", "Finance Officer", "finance", None),
+    ("Eoin Fitzgerald", "eoin.fitzgerald@example.com", "CIO", "leadership", 4),
+    ("Róisín Hegarty", "roisin.hegarty@example.com", "Investment Board member", "leadership", 5),
+    ("Pádraig Lynch", "padraig.lynch@example.com", "Senior Leadership (read-only)", "leadership", None),
 ]
 
 POOL = {"Developer": 26, "Business Analyst": 12, "Project Manager": 12,
@@ -46,11 +46,11 @@ POOL = {"Developer": 26, "Business Analyst": 12, "Project Manager": 12,
 def run(path=None):
     path = path or dbm.DB_PATH
     if not os.path.exists(path):
-        raise SystemExit(f"There is no database at {path}. Run: python tools/migrate.py app.db")
+        raise SystemExit(f'There is no database at {path}. Run: python tools/migrate.py "{path}"')
     conn = dbm.get_connection(path)
     if not conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='users'").fetchone():
         conn.close()
-        raise SystemExit(f"{path} has no tables yet. Run: python tools/migrate.py app.db")
+        raise SystemExit(f'{path} has no tables yet. Run: python tools/migrate.py "{path}"')
     if conn.execute("SELECT 1 FROM users UNION ALL SELECT 1 FROM capacity_pool").fetchone():
         conn.close()
         raise SystemExit(f"{path} already has data, so nothing was changed. "
